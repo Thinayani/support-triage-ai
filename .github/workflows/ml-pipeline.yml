@@ -1,0 +1,81 @@
+name: ML pipeline - train, evaluate, gate, register
+
+# Runs the SageMaker pipeline. A model that passes the evaluation gate is registered
+# as PendingManualApproval; it can only be deployed after a human approves it in the
+# SageMaker Model Registry. Deployment is a SEPARATE workflow (deploy-model.yml).
+
+on:
+  push:
+    branches: [main]
+    paths: ["ml/**", "data/raw/**"]
+  workflow_dispatch:
+    inputs:
+      max_features:
+        description: "Override MaxFeatures (e.g. 8 to demonstrate a gate failure in the cloud)"
+        required: false
+      c:
+        description: "Override regularisation C (e.g. 0.01 for the failure demo)"
+        required: false
+
+permissions:
+  id-token: write   # GitHub OIDC -> short-lived AWS credentials, no stored keys
+  contents: read
+
+concurrency:
+  group: ml-pipeline
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  ARTIFACT_BUCKET: ${{ vars.ARTIFACT_BUCKET }}
+  MODEL_PACKAGE_GROUP: ${{ vars.MODEL_PACKAGE_GROUP }}
+  SAGEMAKER_EXECUTION_ROLE_ARN: ${{ vars.SAGEMAKER_EXECUTION_ROLE_ARN }}
+  PIPELINE_NAME: support-triage-pipeline
+
+jobs:
+  gate-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Gate unit tests (fail fast before spending cloud money)
+        run: pytest -v tests/test_gate.py
+
+  run-pipeline:
+    needs: gate-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_PIPELINE_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Upload versioned training data
+        run: aws s3 sync data/raw "s3://${ARTIFACT_BUCKET}/data/raw/" --delete
+
+      - name: Install SageMaker SDK
+        run: pip install -r requirements-ml.txt
+
+      - name: Upsert and run SageMaker pipeline
+        run: |
+          ARGS="--wait"
+          [ -n "${{ inputs.max_features }}" ] && ARGS="$ARGS --max-features ${{ inputs.max_features }}"
+          [ -n "${{ inputs.c }}" ] && ARGS="$ARGS --c ${{ inputs.c }}"
+          python ml/run_pipeline.py $ARGS | tee pipeline.log
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "### SageMaker pipeline run" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          tail -n 20 pipeline.log >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "Next: review the new version in SageMaker Studio > Models > Model registry and set it to Approved, then run **Deploy model**." >> "$GITHUB_STEP_SUMMARY"

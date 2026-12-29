@@ -1,0 +1,59 @@
+flowchart LR
+  agent([Support agent / ticketing system])
+
+  subgraph GH["GitHub (source of truth)"]
+    repo[("Repository<br/>code · synthetic data · configs")]
+    ci["ci.yml<br/>lint · tests · local gate-failure test · secret scan"]
+    mlwf["ml-pipeline.yml<br/>upload data · run pipeline"]
+    dep["deploy-model.yml (separate CD)<br/>staging → smoke test → approval → prod"]
+  end
+
+  subgraph AWS["AWS account · us-east-1"]
+    s3[("S3 artifact bucket<br/>data · models · evaluation.json")]
+    subgraph PIPE["SageMaker Pipeline"]
+      p1[Preprocess<br/>validate · mask · split] --> p2[Train<br/>TF-IDF + LogReg] --> p3[Evaluate<br/>metrics + gate] --> g{Evaluation<br/>gate}
+      g -- pass --> reg["Register model<br/>PendingManualApproval"]
+      g -- fail --> fail["FailStep<br/>not registered"]
+    end
+    mr[("Model Registry<br/>versions · metrics · approval")]
+    human{{"Human approver<br/>Approved / Rejected"}}
+    ep["SageMaker serverless endpoint<br/>IAM SigV4 auth · returns model version"]
+    br["Claude on Amazon Bedrock<br/>Opus 5.5 → fallback Opus 4.8"]
+    gr["Bedrock Guardrail<br/>prompt attack · topics · PII"]
+    sec[("Secrets Manager<br/>API keys")]
+    cw[("CloudWatch Logs<br/>audit events, no raw PII")]
+  end
+
+  subgraph API["Triage API (FastAPI)"]
+    a1[API-key auth] --> a2[ML client] --> a3[PII redaction] --> a4[Input guardrail] --> a5[FM client<br/>timeouts · retries · circuit breaker] --> a6[Parse + schema + business rules] --> a7[Output guardrails] --> a8[Response or safe fallback]
+  end
+
+  repo --> ci
+  repo --> mlwf --> PIPE
+  PIPE <--> s3
+  reg --> mr
+  human --> mr
+  mr --> dep --> ep
+  agent -->|HTTPS + X-API-Key| a1
+  a1 -.-> sec
+  a2 -->|invoke_endpoint SigV4| ep
+  a4 -->|ApplyGuardrail INPUT| gr
+  a5 -->|redacted ticket only| br
+  a7 -->|ApplyGuardrail OUTPUT| gr
+  a8 --> agent
+  a8 -.-> cw
+
+  classDef gh fill:#F3F4F6,stroke:#57606A,color:#111
+  classDef aws fill:#FFF4E5,stroke:#FF9900,color:#111
+  classDef app fill:#E8F1FB,stroke:#1F6FEB,color:#111
+  classDef bad fill:#FDECEC,stroke:#D93025,color:#111
+  classDef good fill:#E6F4EA,stroke:#188038,color:#111
+  class repo,ci,mlwf,dep gh
+  class s3,p1,p2,p3,g,mr,ep,br,gr,sec,cw aws
+  class a1,a2,a3,a4,a5,a6,a7,a8 app
+  class fail bad
+  class reg,human good
+  style GH fill:#FAFBFC,stroke:#57606A
+  style AWS fill:#FFFBF5,stroke:#FF9900
+  style PIPE fill:#FFF8EE,stroke:#FF9900,stroke-dasharray: 4 3
+  style API fill:#F5F9FE,stroke:#1F6FEB

@@ -1,0 +1,18 @@
+[project]
+name = "support-triage-ai"
+version = "1.0.0"
+description = "Support ticket triage: custom ML routing model on SageMaker + Claude on Amazon Bedrock with guardrails"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = [".venv", "artifacts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E501"]

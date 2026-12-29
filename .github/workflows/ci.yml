@@ -1,0 +1,44 @@
+name: CI - tests and security checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Secret scan (fails the build if credentials are committed)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Unit tests, including the local evaluation-gate FAILURE test
+        run: pytest -v
+
+      - name: Local pipeline - weak model must be rejected by the gate
+        run: |
+          set +e
+          python ml/local_pipeline.py --max-features 8 --c 0.01
+          code=$?
+          if [ "$code" -ne 2 ]; then echo "Expected gate rejection (exit 2), got $code"; exit 1; fi
+          echo "Gate correctly rejected the weak model."

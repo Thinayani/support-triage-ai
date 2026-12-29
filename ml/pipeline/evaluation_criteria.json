@@ -1,0 +1,14 @@
+{
+  "version": "1.0",
+  "description": "Release criteria a ticket-routing model must meet before it can be registered in the model registry. Rationale is documented in docs/TECHNICAL_DECISION_NOTE.md.",
+  "min_test_samples": 300,
+  "thresholds": {
+    "macro_f1": {"min": 0.85, "why": "Classes are imbalanced and every queue matters; macro-F1 weights small queues (fraud) equally with large ones."},
+    "accuracy": {"min": 0.85, "why": "Overall share of tickets that land in the right queue without manual re-routing."},
+    "min_per_class_recall": {"min": 0.75, "why": "No queue may be starved: each team must receive at least 75% of its own tickets."},
+    "fraud_security_recall": {"min": 0.90, "why": "Misrouting a fraud/account-takeover ticket delays a time-critical response; this has the highest business cost."},
+    "p95_latency_ms": {"max": 50.0, "why": "Routing is synchronous at ticket intake; the model must add negligible latency on CPU."}
+  },
+  "max_regression_vs_baseline": 0.02,
+  "regression_metric": "macro_f1"
+}

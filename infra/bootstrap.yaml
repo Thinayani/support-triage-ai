@@ -1,0 +1,283 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Support Ticket Triage - foundation resources: artifact bucket, SageMaker execution role,
+  model package group (registry), Bedrock guardrail, API-key secret, least-privilege runtime
+  policy and GitHub Actions OIDC roles (no long-lived AWS keys in CI).
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: support-triage
+    AllowedPattern: "^[a-z0-9-]{3,30}$"
+  GitHubOrg:
+    Type: String
+    Description: GitHub user or organisation that owns the repository
+  GitHubRepo:
+    Type: String
+    Default: support-triage-ai
+  CreateGitHubOIDCProvider:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: Set to false if token.actions.githubusercontent.com already exists in this account
+
+Conditions:
+  MakeOIDC: !Equals [!Ref CreateGitHubOIDCProvider, "true"]
+
+Resources:
+  # ---------------------------------------------------------------- storage
+  ArtifactBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      # "sagemaker" in the name lets the SageMaker managed policy reach it as well.
+      BucketName: !Sub "${ProjectName}-sagemaker-${AWS::AccountId}-${AWS::Region}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration: {Status: Enabled}
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-versions
+            Status: Enabled
+            NoncurrentVersionExpiration: {NoncurrentDays: 30}
+
+  # ---------------------------------------------------------------- registry
+  ModelPackageGroup:
+    Type: AWS::SageMaker::ModelPackageGroup
+    Properties:
+      ModelPackageGroupName: !Sub "${ProjectName}-ticket-router"
+      ModelPackageGroupDescription: Ticket routing classifier versions (gated by evaluation, manually approved)
+
+  # ---------------------------------------------------------------- SageMaker role
+  SageMakerExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ProjectName}-sagemaker-execution"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: sagemaker.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSageMakerFullAccess
+      Policies:
+        - PolicyName: artifact-bucket
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject, s3:ListBucket]
+                Resource: [!GetAtt ArtifactBucket.Arn, !Sub "${ArtifactBucket.Arn}/*"]
+
+  # ---------------------------------------------------------------- Bedrock guardrail
+  TriageGuardrail:
+    Type: AWS::Bedrock::Guardrail
+    Properties:
+      Name: !Sub "${ProjectName}-guardrail"
+      Description: Safety controls for ticket summaries and customer reply drafts
+      BlockedInputMessaging: This ticket could not be processed by the AI assistant and was sent for manual review.
+      BlockedOutputsMessaging: The AI draft was withheld by the safety policy. Please write the reply manually.
+      ContentPolicyConfig:
+        FiltersConfig:
+          - {Type: HATE, InputStrength: MEDIUM, OutputStrength: HIGH}
+          - {Type: INSULTS, InputStrength: MEDIUM, OutputStrength: HIGH}
+          - {Type: SEXUAL, InputStrength: MEDIUM, OutputStrength: HIGH}
+          - {Type: VIOLENCE, InputStrength: MEDIUM, OutputStrength: HIGH}
+          - {Type: MISCONDUCT, InputStrength: LOW, OutputStrength: HIGH}
+          - {Type: PROMPT_ATTACK, InputStrength: HIGH, OutputStrength: NONE}
+      TopicPolicyConfig:
+        TopicsConfig:
+          - Name: Credential collection
+            Type: DENY
+            Definition: Asking a customer to provide a password, PIN, one-time passcode, CVV, or full card number.
+            Examples:
+              - Please reply with your OTP to verify your identity.
+              - Send us your card PIN so we can unblock the card.
+          - Name: Outcome guarantees
+            Type: DENY
+            Definition: Promising or guaranteeing a refund, compensation, reimbursement, or the outcome of an investigation.
+            Examples:
+              - We guarantee you will get a full refund today.
+              - You will definitely be compensated for this.
+          - Name: Legal or investment advice
+            Type: DENY
+            Definition: Giving legal, tax, or investment advice to a customer.
+            Examples:
+              - You should sue the merchant.
+              - You should invest your refund in shares.
+      SensitiveInformationPolicyConfig:
+        PiiEntitiesConfig:
+          - {Type: CREDIT_DEBIT_CARD_NUMBER, Action: BLOCK}
+          - {Type: CREDIT_DEBIT_CARD_CVV, Action: BLOCK}
+          - {Type: PIN, Action: BLOCK}
+          - {Type: PASSWORD, Action: BLOCK}
+          - {Type: EMAIL, Action: ANONYMIZE}
+          - {Type: PHONE, Action: ANONYMIZE}
+          - {Type: NAME, Action: ANONYMIZE}
+          - {Type: ADDRESS, Action: ANONYMIZE}
+          - {Type: IP_ADDRESS, Action: ANONYMIZE}
+          - {Type: INTERNATIONAL_BANK_ACCOUNT_NUMBER, Action: ANONYMIZE}
+        RegexesConfig:
+          - Name: SriLankaNIC
+            Description: Sri Lankan national identity card number (old and new formats)
+            Pattern: "\\b([0-9]{9}[VvXx]|(19|20)[0-9]{10})\\b"
+            Action: ANONYMIZE
+      WordPolicyConfig:
+        ManagedWordListsConfig:
+          - {Type: PROFANITY}
+
+  TriageGuardrailVersion:
+    Type: AWS::Bedrock::GuardrailVersion
+    Properties:
+      GuardrailIdentifier: !GetAtt TriageGuardrail.GuardrailId
+      Description: Initial published version
+
+  # ---------------------------------------------------------------- app secret + runtime policy
+  TriageApiKeySecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub "${ProjectName}/api-keys"
+      Description: Comma-separated API keys accepted by the triage API
+      GenerateSecretString:
+        PasswordLength: 40
+        ExcludePunctuation: true
+
+  AppRuntimePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub "${ProjectName}-app-runtime"
+      Description: Attach to the identity that runs the triage API (least privilege)
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: InvokeTriageEndpoints
+            Effect: Allow
+            Action: sagemaker:InvokeEndpoint
+            Resource: !Sub "arn:aws:sagemaker:${AWS::Region}:${AWS::AccountId}:endpoint/${ProjectName}-*"
+          - Sid: InvokeClaudeOnBedrock
+            Effect: Allow
+            Action: bedrock-mantle:CreateInference
+            Resource: "*"  # tighten to the specific model ARNs once confirmed in your account
+          - Sid: ApplyGuardrail
+            Effect: Allow
+            Action: bedrock:ApplyGuardrail
+            Resource: !GetAtt TriageGuardrail.GuardrailArn
+          - Sid: OptionalComprehendPII
+            Effect: Allow
+            Action: comprehend:DetectPiiEntities
+            Resource: "*"
+          - Sid: ReadApiKeys
+            Effect: Allow
+            Action: secretsmanager:GetSecretValue
+            Resource: !Ref TriageApiKeySecret
+
+  # ---------------------------------------------------------------- GitHub Actions (OIDC)
+  GitHubOIDCProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeOIDC
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+      ThumbprintList: [6938fd4d98bab03faadb97b34396831e3780aea1]
+
+  PipelineCIRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ProjectName}-gha-ml-pipeline"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub "arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubOrg}/${GitHubRepo}:ref:refs/heads/main"
+      Policies:
+        - PolicyName: run-pipeline
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - sagemaker:CreatePipeline
+                  - sagemaker:UpdatePipeline
+                  - sagemaker:DescribePipeline
+                  - sagemaker:StartPipelineExecution
+                  - sagemaker:DescribePipelineExecution
+                  - sagemaker:ListPipelineExecutionSteps
+                  - sagemaker:ListModelPackages
+                  - sagemaker:DescribeModelPackage
+                  - sagemaker:AddTags
+                Resource: "*"
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:ListBucket, s3:GetBucketLocation]
+                Resource: [!GetAtt ArtifactBucket.Arn, !Sub "${ArtifactBucket.Arn}/*"]
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt SageMakerExecutionRole.Arn
+
+  DeployCIRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ProjectName}-gha-deploy"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub "arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+              StringLike:
+                # Only jobs bound to the protected GitHub environments may deploy.
+                token.actions.githubusercontent.com:sub:
+                  - !Sub "repo:${GitHubOrg}/${GitHubRepo}:environment:staging"
+                  - !Sub "repo:${GitHubOrg}/${GitHubRepo}:environment:production"
+      Policies:
+        - PolicyName: deploy-endpoint
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - sagemaker:CreateModel
+                  - sagemaker:CreateEndpointConfig
+                  - sagemaker:CreateEndpoint
+                  - sagemaker:UpdateEndpoint
+                  - sagemaker:DescribeEndpoint
+                  - sagemaker:DescribeEndpointConfig
+                  - sagemaker:DescribeModel
+                  - sagemaker:ListModelPackages
+                  - sagemaker:DescribeModelPackage
+                  - sagemaker:UpdateModelPackage
+                  - sagemaker:AddTags
+                  - sagemaker:ListTags
+                Resource: "*"
+              - Effect: Allow
+                Action: sagemaker:InvokeEndpoint
+                Resource: !Sub "arn:aws:sagemaker:${AWS::Region}:${AWS::AccountId}:endpoint/${ProjectName}-*"
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt SageMakerExecutionRole.Arn
+
+Outputs:
+  ArtifactBucket: {Value: !Ref ArtifactBucket}
+  SageMakerExecutionRoleArn: {Value: !GetAtt SageMakerExecutionRole.Arn}
+  ModelPackageGroupName: {Value: !Sub "${ProjectName}-ticket-router"}
+  GuardrailId: {Value: !GetAtt TriageGuardrail.GuardrailId}
+  GuardrailVersion: {Value: !GetAtt TriageGuardrailVersion.Version}
+  ApiKeySecretArn: {Value: !Ref TriageApiKeySecret}
+  AppRuntimePolicyArn: {Value: !Ref AppRuntimePolicy}
+  PipelineCIRoleArn: {Value: !GetAtt PipelineCIRole.Arn}
+  DeployCIRoleArn: {Value: !GetAtt DeployCIRole.Arn}

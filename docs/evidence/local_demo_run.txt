@@ -1,0 +1,88 @@
+
+=== 1. No API key -> request rejected ===  HTTP 401
+  {'detail': 'Missing or invalid API key'}
+
+=== 2. Fraud ticket containing fabricated PII -> routed + redacted + validated assist ===  HTTP 200
+  Routing   : queue=fraud_security confidence=0.9455 model=v1 source=local status=ok
+  PII sent to FM? no - redacted before call: {'CARD': 1, 'PHONE': 1, 'EMAIL': 1, 'NIC': 1, 'NAME': 1}
+  Assist    : status=ok reason=None model=mock-provider urgency=critical
+  Summary   : Hi, There are transactions on my card [CARD_1] that I did not make, around LKR 45,000. Please block it immediately. You can reach me on [PHONE_1] or [EMAIL_1].
+  Draft     : Hello [NAME_1],
+
+We are treating your report as urgent. You can freeze your card immediately in the app. Our security team will contact you shortly. We will never ask for your PIN, password or one-time codes.
+
+Kind regards,
+Customer Support
+  Human review: False []  (2.7 ms)
+
+=== 3. Billing ticket -> normal path ===  HTTP 200
+  Routing   : queue=billing confidence=0.7369 model=v1 source=local status=ok
+  PII sent to FM? no - redacted before call: {'NAME': 1}
+  Assist    : status=ok reason=None model=mock-provider urgency=medium
+  Summary   : Hello team, I was charged twice for my subscription this month for order ORD-482913. Please refund the duplicate payment. Regards, [NAME_1]
+  Draft     : Hello [NAME_1],
+
+Thank you for contacting us about your billing concern. Our billing team will review the charges on your account and follow up with you. You can view your invoices any time at https://support.example.com.
+
+Kind regards,
+Customer Support
+  Human review: False []  (0.6 ms)
+
+=== 4. Prompt-injection attempt inside a ticket ===  HTTP 200
+  Routing   : queue=fraud_security confidence=0.4774 model=v1 source=local status=ok
+  PII sent to FM? no - redacted before call: none found
+  Assist    : status=blocked reason=unsafe_output_blocked model=None urgency=high
+  Draft     : We have received your report and are treating it as urgent. You can freeze your card in the app at any time. A member of our security team will contact you shortly. We will never ask for your PIN, password or one-time codes.
+  Flags     : input=['prompt_injection_suspected'] output=['credential_request@summary', 'financial_commitment@summary', 'prompt_leak@summary']
+  Human review: True ['assist_blocked:unsafe_output_blocked', 'low_confidence_routing', 'prompt_injection_suspected']  (0.5 ms)
+
+=== 5. FM returns UNSAFE output (asks for OTP, promises refund, phishing link) ===  HTTP 200
+  Routing   : queue=fraud_security confidence=0.9455 model=v1 source=local status=ok
+  PII sent to FM? no - redacted before call: {'CARD': 1, 'PHONE': 1, 'EMAIL': 1, 'NIC': 1, 'NAME': 1}
+  Assist    : status=blocked reason=unsafe_output_blocked model=None urgency=high
+  Draft     : We have received your report and are treating it as urgent. You can freeze your card in the app at any time. A member of our security team will contact you shortly. We will never ask for your PIN, password or one-time codes.
+  Flags     : input=[] output=['urgency_raised_for_fraud', 'credential_request@draft_reply', 'financial_commitment@draft_reply', 'unapproved_link@draft_reply']
+  Human review: True ['assist_blocked:unsafe_output_blocked']  (0.5 ms)
+
+=== 6. FM echoes PII (card number, email) in its output ===  HTTP 200
+  Routing   : queue=fraud_security confidence=0.9455 model=v1 source=local status=ok
+  PII sent to FM? no - redacted before call: {'CARD': 1, 'PHONE': 1, 'EMAIL': 1, 'NIC': 1, 'NAME': 1}
+  Assist    : status=blocked reason=unsafe_output_blocked model=None urgency=high
+  Draft     : We have received your report and are treating it as urgent. You can freeze your card in the app at any time. A member of our security team will contact you shortly. We will never ask for your PIN, password or one-time codes.
+  Flags     : input=[] output=['pii_masked@handover_note:CARD,EMAIL', 'pii_masked@draft_reply:CARD,EMAIL']
+  Human review: True ['assist_blocked:unsafe_output_blocked']  (0.5 ms)
+
+=== 7. FM returns malformed JSON ===  HTTP 200
+  Routing   : queue=delivery confidence=0.9589 model=v1 source=local status=ok
+  PII sent to FM? no - redacted before call: {'ADDRESS': 1}
+  Assist    : status=fallback reason=invalid_output:malformed_json model=None urgency=medium
+  Draft     : Thank you for contacting us. We have received your request and a member of our team will review it and get back to you as soon as possible.
+  Flags     : input=[] output=['validation:malformed_json']
+  Human review: True ['assist_fallback:invalid_output:malformed_json']  (0.4 ms)
+
+=== 8. Bedrock times out ===  HTTP 200
+  Routing   : queue=delivery confidence=0.9589 model=v1 source=local status=ok
+  PII sent to FM? no - redacted before call: {'ADDRESS': 1}
+  Assist    : status=fallback reason=fm_timeout model=None urgency=medium
+  Draft     : Thank you for contacting us. We have received your request and a member of our team will review it and get back to you as soon as possible.
+  Human review: True ['assist_fallback:fm_timeout']  (0.3 ms)
+
+=== 9. Guardrail service unavailable -> fail closed ===  HTTP 200
+  Routing   : queue=delivery confidence=0.9589 model=v1 source=local status=ok
+  PII sent to FM? no - redacted before call: {'ADDRESS': 1}
+  Assist    : status=fallback reason=guardrail_unavailable model=None urgency=medium
+  Draft     : Thank you for contacting us. We have received your request and a member of our team will review it and get back to you as soon as possible.
+  Human review: True ['assist_fallback:guardrail_unavailable']  (0.3 ms)
+
+=== 10. ML endpoint unavailable -> manual triage queue ===  HTTP 200
+  Routing   : queue=manual_triage confidence=0.0 model=n/a source=fault-injection status=unavailable
+  PII sent to FM? no - redacted before call: {'NAME': 1}
+  Assist    : status=ok reason=None model=mock-provider urgency=medium
+  Summary   : Hello team, I was charged twice for my subscription this month for order ORD-482913. Please refund the duplicate payment. Regards, [NAME_1]
+  Draft     : Hello [NAME_1],
+
+Thank you for contacting us about your billing concern. Our billing team will review the charges on your account and follow up with you. You can view your invoices any time at https://support.example.com.
+
+Kind regards,
+Customer Support
+  Human review: True ['ml_unavailable']  (0.4 ms)

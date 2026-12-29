@@ -1,0 +1,15 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.9, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/thinayanig/support-triage-ai
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0
+collected 62 items
+
+tests/test_api_and_failures.py .................                         [ 27%]
+tests/test_gate.py ...........                                           [ 45%]
+tests/test_inference_handler.py .....                                    [ 53%]
+tests/test_pii.py ......                                                 [ 62%]
+tests/test_validation_and_guardrails.py .......................          [100%]
+
+============================== 62 passed in 7.34s ==============================

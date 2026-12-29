@@ -1,0 +1,4 @@
+# Pipeline orchestration only (used by ml/run_pipeline.py and the ml-pipeline workflow).
+# Pinned to SageMaker Python SDK v2: the pipeline code uses the v2 workflow API.
+sagemaker>=2.232,<3
+boto3>=1.35

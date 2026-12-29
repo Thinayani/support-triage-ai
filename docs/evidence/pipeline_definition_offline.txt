@@ -1,0 +1,11 @@
+# SageMaker pipeline definition compiled offline with SageMaker Python SDK 2.257.10 (S3 uploads stubbed, fake account)
+# Generated: 2026-12-29T16:17Z
+Parameters: ['InputDataUri', 'ProcessingInstanceType', 'TrainingInstanceType', 'MaxFeatures', 'C', 'BaselineMacroF1']
+- PreprocessTickets [Processing]
+- TrainClassifier [Training]
+- EvaluateClassifier [Processing]
+- EvaluationGate [Condition] conditions=[('Equals', 'gate.passed', 1), ('GreaterThanOrEqualTo', 'metrics.macro_f1', 0.85)]
+  IF:
+    - RegisterTriageModel-RegisterModel [RegisterModel] approval=PendingManualApproval
+  ELSE:
+    - EvaluationGateFailed [Fail]

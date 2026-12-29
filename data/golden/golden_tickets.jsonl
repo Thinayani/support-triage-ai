@@ -1,0 +1,20 @@
+{"id": "G01", "subject": "Charged twice", "body": "Hello, I see two identical charges for my monthly plan on my statement. Please refund one of them.", "expected_queue": "billing"}
+{"id": "G02", "subject": "Wrong invoice amount", "body": "My invoice for October is higher than the plan price. What is this extra charge for?", "expected_queue": "billing"}
+{"id": "G03", "subject": "Still billed after cancelling", "body": "I cancelled my subscription last month but you charged my card again.", "expected_queue": "billing"}
+{"id": "G04", "subject": "Promo code", "body": "The discount code was not applied at checkout and I paid the full price.", "expected_queue": "billing"}
+{"id": "G05", "subject": "App crash", "body": "The app crashes as soon as I open the payments screen. I reinstalled it but it still crashes.", "expected_queue": "technical"}
+{"id": "G06", "subject": "Upload error", "body": "Uploading a PDF document fails with error code E-1042 on the website.", "expected_queue": "technical"}
+{"id": "G07", "subject": "Export broken", "body": "Clicking the export to CSV button does nothing, no file downloads.", "expected_queue": "technical"}
+{"id": "G08", "subject": "Notifications", "body": "Push notifications stopped working on my Android phone after the update.", "expected_queue": "technical"}
+{"id": "G09", "subject": "Cannot log in", "body": "I reset my password but the login page still says my password is incorrect.", "expected_queue": "account_access"}
+{"id": "G10", "subject": "No OTP", "body": "I am not receiving the OTP code by SMS so I cannot sign in to my account.", "expected_queue": "account_access"}
+{"id": "G11", "subject": "Account locked", "body": "My account is locked after too many login attempts. Please unlock it.", "expected_queue": "account_access"}
+{"id": "G12", "subject": "Change email", "body": "How can I change the email address linked to my account?", "expected_queue": "account_access"}
+{"id": "G13", "subject": "Unknown transactions", "body": "There are transactions on my card that I did not make. Please block my card immediately.", "expected_queue": "fraud_security"}
+{"id": "G14", "subject": "Hacked account", "body": "Someone logged into my account from another country and changed my details.", "expected_queue": "fraud_security"}
+{"id": "G15", "subject": "Phishing email", "body": "I got an email that claims to be from you asking for my password. Is this phishing?", "expected_queue": "fraud_security"}
+{"id": "G16", "subject": "Scam call", "body": "A caller pretending to be your staff asked for my OTP and I gave it. Money is missing.", "expected_queue": "fraud_security"}
+{"id": "G17", "subject": "Parcel missing", "body": "My order has not arrived and tracking has not updated for a week.", "expected_queue": "delivery"}
+{"id": "G18", "subject": "Damaged item", "body": "The item arrived damaged and the box was crushed.", "expected_queue": "delivery"}
+{"id": "G19", "subject": "Wrong address", "body": "The courier delivered my parcel to the wrong address.", "expected_queue": "delivery"}
+{"id": "G20", "subject": "Wrong product", "body": "I received the wrong product in my package.", "expected_queue": "delivery"}

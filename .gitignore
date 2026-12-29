@@ -1,0 +1,23 @@
+# secrets and local config
+.env
+.env.*
+!.env.example
+*.pem
+credentials*
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# generated artifacts (models, local runs, local registry)
+artifacts/
+*.joblib
+*.tar.gz
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

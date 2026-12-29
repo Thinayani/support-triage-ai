@@ -1,0 +1,77 @@
+
+=== Step: preprocess ===
+{
+  "rows_in": 3000,
+  "rows_after_cleaning": 2998,
+  "train": 2098,
+  "validation": 450,
+  "test": 450,
+  "class_counts": {
+    "billing": 788,
+    "technical": 735,
+    "delivery": 612,
+    "account_access": 550,
+    "fraud_security": 313
+  },
+  "data_sha256": "775bb0107c8422cbf1cf3cdb40e41571db5990dfa1421914416fd1e3454425cf"
+}
+
+=== Step: train ===
+/Users/thinayanig/support-triage-ai/.venv/lib/python3.13/site-packages/sklearn/linear_model/_logistic.py:1556: FutureWarning: 'C' was deprecated in version 1.10 and will be removed in 1.14. Use alpha instead. Note that setting the new parameter alpha=1/C gives the same results as the old C. You can avoid this warning by setting alpha and leaving C to its default.
+  warnings.warn(depr_msg, FutureWarning)
+validation:macro_f1=0.9762
+{
+  "model_type": "tfidf_logreg",
+  "labels": [
+    "account_access",
+    "billing",
+    "delivery",
+    "fraud_security",
+    "technical"
+  ],
+  "hyperparameters": {
+    "max_features": 20000,
+    "ngram_max": 2,
+    "c": 4.0,
+    "min_df": 2
+  },
+  "sklearn_version": "1.10.0",
+  "train_rows": 2098,
+  "fit_seconds": 0.08,
+  "validation_macro_f1": 0.9762038670237713,
+  "git_sha": "local",
+  "trained_at": "2026-12-29T16:19:16Z"
+}
+
+=== Step: evaluate ===
+Evaluation gate (criteria v1.0): PASSED
+  [PASS] min_test_samples                       actual=450.0    required >= 300
+  [PASS] macro_f1                               actual=0.9578   required >= 0.85
+  [PASS] accuracy                               actual=0.96     required >= 0.85
+  [PASS] min_per_class_recall                   actual=0.9239   required >= 0.75
+  [PASS] fraud_security_recall                  actual=0.9362   required >= 0.9
+  [PASS] p95_latency_ms                         actual=0.1966   required <= 50.0
+  [PASS] no_regression_vs_approved_macro_f1     actual=0.9578   required >= 0.9378
+{
+  "test_samples": 450,
+  "accuracy": 0.96,
+  "macro_f1": 0.9578356725647424,
+  "weighted_f1": 0.9599037436163927,
+  "min_per_class_recall": 0.9239130434782609,
+  "fraud_security_recall": 0.9361702127659575,
+  "p95_latency_ms": 0.19657546654343605
+}
+
+=== Step: EvaluationGate (ConditionStep) ===
+Evaluation gate (criteria v1.0): PASSED
+  [PASS] min_test_samples                       actual=450.0    required >= 300
+  [PASS] macro_f1                               actual=0.9578   required >= 0.85
+  [PASS] accuracy                               actual=0.96     required >= 0.85
+  [PASS] min_per_class_recall                   actual=0.9239   required >= 0.75
+  [PASS] fraud_security_recall                  actual=0.9362   required >= 0.9
+  [PASS] p95_latency_ms                         actual=0.1966   required <= 50.0
+  [PASS] no_regression_vs_approved_macro_f1     actual=0.9578   required >= 0.9378
+
+=== Step: RegisterModel ===
+Registered model version 2 with status PendingManualApproval. Approve with: python ml/local_pipeline.py --approve 2
+exit=0
