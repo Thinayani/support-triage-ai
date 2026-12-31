@@ -1,12 +1,12 @@
-# Support Ticket Triage: custom ML model on SageMaker + Claude on Amazon Bedrock
+# Support Ticket Triage: custom ML model on SageMaker + foundation model on Amazon Bedrock
 
 Continuous Assessment, Applied AI Deployment (MSc in Data Science and AI, University of Moratuwa).
-**Student:** `Gamage T S H / 268335D` · **Cloud:** AWS (us-east-1) · **Demo video:** `<link>`
+**Student:** `Gamage T S H / 268335D` · **Cloud:** AWS (us-east-1)
 
 The prototype supports a customer-support desk:
 
 - A **custom ML model** (TF-IDF + logistic regression, deployed on SageMaker) routes each ticket to a resolver queue.
-- A **managed foundation model** (Claude on Amazon Bedrock) writes a summary, a handover note and a draft reply. It only ever sees **redacted** text, and every output is **validated** and **guardrailed**.
+- A **managed foundation model** on Amazon Bedrock writes a summary, a handover note and a draft reply. It only ever sees **redacted** text, and every output is **validated** and **guardrailed**.
 - Every dependency failure degrades to a safe fallback.
 
 | Document                                                           | Purpose                                |
@@ -31,7 +31,7 @@ The prototype supports a customer-support desk:
    - calls the endpoint (SigV4);
    - redacts PII;
    - checks the input guardrail;
-   - calls Claude on Bedrock (structured output, timeouts, retries, circuit breaker, refusal fallback model);
+   - calls the foundation model on Bedrock (structured output, timeouts, retries, circuit breaker, refusal fallback model);
    - parses and validates the output against the schema and business rules;
    - applies the output guardrails (local policy rules and the Bedrock Guardrail);
    - returns the result, or a pre-approved fallback with `needs_human_review`.
@@ -44,7 +44,7 @@ app/                    Triage API (FastAPI)
   service.py            workflow orchestration and fallbacks
   ml_client.py          SageMaker (SigV4) and local model clients
   pii.py                PII detection and redaction (before the FM call)
-  fm_client.py          Claude on Bedrock (AnthropicBedrockMantle), mock provider, fault injection
+  fm_client.py          Bedrock foundation model client, mock provider, fault injection
   prompts.py            system prompt and JSON output schema
   validation.py         parsing, pydantic schema, business rules
   guardrails.py         input/output policy checks and Bedrock ApplyGuardrail
@@ -107,7 +107,7 @@ Fault injection uses the `X-Fault-Injection` header and is only honoured when `E
 
 1. **Prerequisites:**
    - AWS CLI v2 with credentials for your account (`aws configure sso` or `aws configure`).
-   - In the Bedrock console (us-east-1), **model access** enabled for _Claude Opus 5.5_ and _Claude Opus 4.8_. If Opus 5.5 is not available to your account, set `BEDROCK_MODEL_ID=anthropic.claude-opus-4-8`.
+   - In the Bedrock console (us-east-1), **model access** enabled for the primary and fallback models set in `BEDROCK_MODEL_ID` and `BEDROCK_FALLBACK_MODEL_ID` (see `.env.example`). If the primary model is not available to your account, set `BEDROCK_MODEL_ID` to the fallback model ID.
 2. **Foundation stack:**
    ```bash
    aws cloudformation deploy --stack-name support-triage --template-file infra/bootstrap.yaml \
@@ -164,10 +164,9 @@ aws cloudformation delete-stack --stack-name support-triage
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | TF-IDF + logistic regression approach (`ml/pipeline/train.py`)                                                                                                                                                                                       | Adapted from my earlier IMDb sentiment-analysis project. It was extended to multi-class routing with class weighting, a validation metric and a metadata file. |
 | SageMaker Pipeline pattern (Processing → Training → Evaluation → Condition → Register)                                                                                                                                                               | Follows the public AWS SageMaker Pipelines examples and documentation. The code in this repository was written for this use case.                              |
-| Workshop starter code                                                                                                                                                                                                                                | `<list any files reused from the session repository, or state "not used">`                                                                                     |
 | Everything else: data generator, gate and criteria, local pipeline and registry, deployment, smoke test and rollback scripts, CloudFormation, the three workflows, the triage API, PII redaction, validation, guardrails, resilience, tests and docs | Built for this assessment                                                                                                                                      |
 
-**AI assistance:** parts of this repository were drafted with an AI coding assistant (Claude Code). All code was run, tested and reviewed by me. `<Adjust this statement to the university's academic-integrity policy.>`
+**AI assistance:** parts of this repository were drafted with an AI coding assistant (Claude Code). All code was run, tested and reviewed by me.
 
 ## 7. Evidence
 

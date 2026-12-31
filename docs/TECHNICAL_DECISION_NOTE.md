@@ -1,13 +1,13 @@
 # Technical decision note: support ticket triage on AWS
 
-**Workflow:** a ticket arrives, a SageMaker classifier routes it to a resolver queue, and Claude on Bedrock writes a summary, a handover note and a draft reply. A human agent approves the draft before it is sent.
+**Workflow:** a ticket arrives, a SageMaker classifier routes it to a resolver queue, and a foundation model on Bedrock writes a summary, a handover note and a draft reply. A human agent approves the draft before it is sent.
 
 ## 1. Architecture decisions
 - **Model:** TF-IDF and logistic regression. p95 latency is under 1 ms on CPU, the model is interpretable and cheap to serve, and it passes every threshold, so a transformer is not justified.
 - **SageMaker Pipelines, Model Registry and serverless endpoint:** the gate is a native `ConditionStep` with lineage and metrics per version. The endpoint has no idle cost and accepts only IAM SigV4-signed calls.
 - **Separation of duties:** `ml-pipeline.yml` only produces *candidates*. The separate `deploy-model.yml` deploys only **Approved** packages, staging first, and promotes the exact tested ARN to production behind a reviewer approval. CI uses GitHub OIDC, so no AWS keys are stored.
 - **Single source of truth:** the gate (`gate.py` plus `evaluation_criteria.json`), the text normalisation and the inference handler are shared by the pipeline, the endpoint and the local tests. This prevents training/serving skew.
-- **Foundation model:** Claude Opus 5.5 on Bedrock, called through the Anthropic SDK (`AnthropicBedrockMantle`). Data stays in AWS and IAM handles authentication. Structured outputs (a JSON schema) constrain the response, and a refusal falls back to Opus 4.8.
+- **Foundation model:** a managed model on Amazon Bedrock (`BEDROCK_MODEL_ID`), called through the provider's Bedrock SDK client. Data stays in AWS and IAM handles authentication. Structured outputs (a JSON schema) constrain the response, and a refusal falls back to a second model (`BEDROCK_FALLBACK_MODEL_ID`).
 
 ## 2. Registration and release criteria
 | Metric (held-out test set) | Threshold | Reason |

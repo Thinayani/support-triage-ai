@@ -5,8 +5,6 @@
 - 📸 Cloud screenshot or log to capture during your AWS run. Save it under `docs/evidence/cloud/` with the file name shown.
 - 🎥 Shown in the demo video.
 
-**Demo video:** `<paste link here>`
-
 ## A. Model deployment and inference (50)
 
 | Criterion | Evidence |
@@ -22,7 +20,7 @@
 
 | Criterion | Evidence |
 |---|---|
-| **Managed FM integration and use-case relevance (10)** | [app/fm_client.py](../app/fm_client.py): Claude on Bedrock via `AnthropicBedrockMantle`, with structured outputs. [app/prompts.py](../app/prompts.py). 📸 `cloud/09-bedrock-triage-response.png`. 🎥 |
+| **Managed FM integration and use-case relevance (10)** | [app/fm_client.py](../app/fm_client.py): foundation model on Bedrock, with structured outputs. [app/prompts.py](../app/prompts.py). 📸 `cloud/09-bedrock-triage-response.png`. 🎥 |
 | **Output validation (8)** | [app/validation.py](../app/validation.py). ✅ [tests/test_validation_and_guardrails.py](../tests/test_validation_and_guardrails.py). ✅ [demo run: scenario 7, malformed JSON](evidence/local_demo_run.txt) |
 | **Sensitive data protection and PII handling (8)** | [app/pii.py](../app/pii.py). ✅ [tests/test_pii.py](../tests/test_pii.py). ✅ `test_fm_never_sees_raw_pii`. ✅ [audit log contains no PII](evidence/local_audit_log.jsonl). Guardrail PII filter in [bootstrap.yaml](../infra/bootstrap.yaml). 🎥 |
 | **Output safety and guardrails (8)** | [app/guardrails.py](../app/guardrails.py) and the Bedrock Guardrail. ✅ [demo run: scenarios 4–6](evidence/local_demo_run.txt). 📸 `cloud/10-guardrail-console.png`. 🎥 |
@@ -43,7 +41,7 @@
 4. Model registry list showing v1 as *PendingManualApproval*, then the approval dialog, then v1 as *Approved*.
 5. The Deploy model workflow run (staging job, smoke-test output in the logs).
 6. Terminal output of `smoke_test.py`.
-7. The triage API response with `FM_PROVIDER=bedrock` (`assist.model` shows the Claude model ID).
+7. The triage API response with `FM_PROVIDER=bedrock` (`assist.model` shows the Bedrock model ID).
 8. The Bedrock console guardrail page (filters, denied topics, PII).
 9. Terminal output of `rollback.py` (dry run).
 10. After clean-up: the empty SageMaker Endpoints page and the deleted stack.
