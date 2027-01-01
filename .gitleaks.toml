@@ -1,0 +1,9 @@
+# Secret-scan settings for gitleaks (used by the CI secret scan).
+# Keeps all default rules. The only exception is the fake API key used by the
+# unit tests, which is not a real credential.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake API key used only in unit tests"
+regexes = ['''test-key-0123456789abcdef''']
